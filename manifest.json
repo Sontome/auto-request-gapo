@@ -5,6 +5,7 @@
   "permissions": ["scripting", "tabs", "storage"],
   "host_permissions": [
     "https://www.gapowork.vn/*",
+    "https://messenger.gapowork.vn/*",
     "https://los.tima.vn/*"
   ],
   "background": {
