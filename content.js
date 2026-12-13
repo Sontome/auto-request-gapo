@@ -62,7 +62,7 @@ const SALE_DEFAULT_TLS = [
     { login: "spt_anhnh3", name: "Nguyễn Hoàng Anh", threadId: "" }
 ];
 const SALE_DEFAULT_FORMATS = {
-    hoi_vay: { label: "Hỏi vay", template: "{contract} liên hệ kh e nhé" },
+    hoi_vay: { label: "Hỏi vay", template: "{contract}\nkh cần hỗ trợ hs vay a/c/e nhé" },
     hoi_tat_toan: { label: "Hỏi tất toán", template: "{contract} hỏi tất toán, liên hệ kh e nhé" },
     dong_ki: { label: "Đóng kì", template: "{contract} hỗ trợ đóng kì giúp e nhé" }
 };
@@ -102,10 +102,14 @@ async function openSaleReport(formatKey, selectedContract = "") {
     const stored = await chrome.storage.local.get(["gapoSaleTls", "gapoSaleFormats", "gapoSaleDisabledTls", "gapoSaleGroups"]);
     const tlsList = mergeSaleTls(stored.gapoSaleTls, stored.gapoSaleDisabledTls);
     const formats = { ...SALE_DEFAULT_FORMATS, ...(stored.gapoSaleFormats || {}) };
-    const format = formats[formatKey];
+    let format = formats[formatKey];
     if (!format) { alert("Số thứ tự loại báo không hợp lệ."); return; }
-    const groupCapable = formatKey === "hoi_tat_toan" || formatKey === "dong_ki";
-    const mode = groupCapable ? await openSaleModeDialog(format.label) : "private";
+    // Hỏi vay: luôn để số HĐ ở dòng riêng (dễ copy), nội dung xuống dòng dưới
+    if (formatKey === "hoi_vay") format = { ...format, template: format.template.replace(/^\s*\{contract\}[ \t]*(?!\n)/, "{contract}\n") };
+    // Hỏi tất toán: luôn báo nhóm theo cài đặt, không hỏi chọn chế độ
+    const mode = formatKey === "hoi_tat_toan" ? "group"
+        : formatKey === "dong_ki" ? await openSaleModeDialog(format.label)
+        : "private";
     if (!mode) return;
     const detectedLogin = mode === "group" ? "" : detectPageTlsLogin(contract);
     let selected = detectedLogin ? tlsList.find((tls) => tls.login.toLowerCase() === detectedLogin.toLowerCase()) : null;
@@ -143,7 +147,9 @@ async function openSaleReport(formatKey, selectedContract = "") {
     const selection = await openSaleComposer({ contract, format, tlsList, preselected: selected?.login || "", mentionRequired });
     if (!selection) return;
     selected = selection.tls;
-    const outgoingText = selection.text.trim();
+    let outgoingText = selection.text.trim();
+    // Hỏi vay: chắc chắn số HĐ nằm 1 dòng riêng, nội dung ở dòng dưới
+    if (formatKey === "hoi_vay") outgoingText = outgoingText.replace(/^(?:HĐ\s*[-–]\s*)?(\d+)[ \t]+/i, "$1\n");
     const mentionData = buildMentionData(outgoingText, mentionRequired ? [selected] : []);
     if (!selected.userId) {
         alert(`Chưa có user_id cho ${selected.login}. Hãy điền user_id trong ⚙ cài đặt TLS rồi thử lại.`);
@@ -234,7 +240,7 @@ function openSaleGroupComposer({ contract, format, tlsList, group }) {
         panel.querySelector(".gapo-settings-cancel").onclick = () => finish(null);
         overlay.addEventListener("click", (event) => { if (event.target === overlay) finish(null); });
         const textarea = panel.querySelector(".gapo-sale-compose-text");
-        textarea.value = format.template.replaceAll("{contract}", contract);
+        textarea.value = format.template.replaceAll("{contract}", contract.replace(/^HĐ-?/i, ""));
         const tbody = panel.querySelector("tbody");
         const sendButton = panel.querySelector(".gapo-settings-save");
         const selectedLabel = panel.querySelector(".gapo-sale-compose-selected");
@@ -290,7 +296,7 @@ function openSaleComposer({ contract, format, tlsList, preselected, mentionRequi
         panel.querySelector(".gapo-settings-cancel").onclick = () => finish(null);
         overlay.addEventListener("click", (event) => { if (event.target === overlay) finish(null); });
         const textarea = panel.querySelector(".gapo-sale-compose-text");
-        textarea.value = format.template.replaceAll("{contract}", contract);
+        textarea.value = format.template.replaceAll("{contract}", contract.replace(/^HĐ-?/i, ""));
         const tbody = panel.querySelector("tbody");
         const sendButton = panel.querySelector(".gapo-settings-save");
         const selectedLabel = panel.querySelector(".gapo-sale-compose-selected");
